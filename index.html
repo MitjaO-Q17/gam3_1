@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vesoljska Obramba - Galaktični Boj</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050510;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        canvas {
+            background: radial-gradient(circle at bottom, #0a0a20 0%, #000000 100%);
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px;
+            font-size: 16px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent);
+        }
+
+        #score-display { color: #ffffff; }
+        #ammo-display { color: #39FF14; }
+        #lives-display { color: #ff0055; font-size: 20px; }
+        #level-display { color: #ffff00; }
+
+        .menu-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            backdrop-filter: blur(8px);
+            z-index: 100;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 { font-size: 32px; color: #ffcc00; letter-spacing: 3px; text-align: center; text-transform: uppercase; margin-bottom: 10px; }
+        button {
+            padding: 15px 40px;
+            font-size: 20px;
+            background: linear-gradient(45deg, #cc9900, #ffcc00);
+            border: none;
+            color: #000;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        #mobile-controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 160px;
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 30px 20px 30px;
+            pointer-events: auto;
+            box-sizing: border-box;
+            background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+            z-index: 50;
+        }
+
+        #move-zone {
+            width: 140px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 30px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #joystick-knob {
+            width: 55px;
+            height: 55px;
+            background: radial-gradient(circle, #ffffff, #888888);
+            border-radius: 50%;
+            position: absolute;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.4);
+        }
+
+        #btn-fire {
+            width: 100px;
+            height: 100px;
+            background: radial-gradient(circle, #ff0000, #990000);
+            border: 4px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 40px;
+            box-shadow: 0 0 25px rgba(255, 0, 0, 0.5);
+            user-select: none;
+        }
+
+        #level-announce {
+            position: absolute;
+            top: 30%;
+            width: 100%;
+            text-align: center;
+            font-size: 45px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 20px #ffcc00;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div id="score-display">TOČKE: 0</div>
+            <div id="ammo-display">MUNICIJA: 200</div>
+            <div id="level-display">STOPNJA: 1</div>
+            <div id="lives-display">🚀🚀🚀</div>
+        </div>
+        <div id="level-announce">STOPNJA 1</div>
+    </div>
+
+    <div id="start-screen" class="menu-screen">
+        <h1>GALAKTIČNI UPOR</h1>
+        <p style="text-align:center; padding: 0 20px; color: #ffcc00; line-height: 1.6;">
+            Začenjaš z 200 municije.<br>
+            Izogibaj se rdečim sovražnikovim raketam!<br>
+            Zbiraj zeleni AMMO (+50) in modri UP za močnejše topove.<br>
+            Rdeči DOWN zmanjša število topov!
+        </p>
+        <button id="start-btn">VZLET</button>
+    </div>
+
+    <div id="game-over-screen" class="menu-screen hidden">
+        <h1>MISIJA KONČANA</h1>
+        <p>Končni rezultat: <span id="final-score">0</span></p>
+        <button id="restart-btn">PONOVNI POSKUS</button>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="move-zone">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="btn-fire">🔥</div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const joystick = document.getElementById('joystick-knob');
+    const moveZone = document.getElementById('move-zone');
+    const fireBtn = document.getElementById('btn-fire');
+    const mobileUI = document.getElementById('mobile-controls');
+
+    const LEVEL_CONFIG = {
+        1: { laser: '#39FF14', enemy: '#00FF00', speedMult: 1.0, spawnRate: 1600, fireRate: 0.005 },
+        2: { laser: '#00FFFF', enemy: '#00E5FF', speedMult: 1.2, spawnRate: 1300, fireRate: 0.01 },
+        3: { laser: '#FF00FF', enemy: '#D500F9', speedMult: 1.4, spawnRate: 1100, fireRate: 0.015 },
+        4: { laser: '#FFFF00', enemy: '#FFEA00', speedMult: 1.6, spawnRate: 900, fireRate: 0.02 },
+        5: { laser: '#FF3131', enemy: '#FF1744', speedMult: 1.8, spawnRate: 750, fireRate: 0.025 }
+    };
+
+    let score = 0;
+    let lives = 3;
+    let ammo = 200;
+    let currentLevel = 1;
+    let isGameOver = false;
+    let lastTime = 0;
+    
+    const player = {
+        x: 0,
+        y: 0,
+        width: 50,
+        height: 50,
+        speed: 500,
+        lastShot: 0,
+        fireRate: 0.2,
+        invulnerable: 0,
+        weaponLevel: 1 // Začnemo z 1 topom
+    };
+
+    let enemies = [];
+    let bullets = [];
+    let enemyBullets = [];
+    let stars = [];
+    let items = [];
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.x = canvas.width / 2 - player.width / 2;
+        player.y = canvas.height - 180; 
+        initStars();
+    }
+    window.addEventListener('resize', resize);
+
+    function initStars() {
+        stars = [];
+        for(let i=0; i<80; i++) {
+            stars.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, s: Math.random()*2, v: Math.random()*1.5 + 0.5 });
+        }
+    }
+
+    const keys = {};
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    let joystickActive = false;
+    let joystickVal = 0;
+
+    if ('ontouchstart' in window) {
+        mobileUI.style.display = 'flex';
+        moveZone.addEventListener('touchstart', e => { joystickActive = true; handleJoystick(e.touches[0].clientX); });
+        window.addEventListener('touchmove', e => { if (joystickActive) { for (let t of e.touches) if (t.clientX < window.innerWidth/2) handleJoystick(t.clientX); } }, { passive: false });
+        window.addEventListener('touchend', e => { 
+            let stillTouching = false;
+            for (let t of e.touches) if (t.clientX < window.innerWidth/2) stillTouching = true;
+            if (!stillTouching) {
+                joystickActive = false; joystickVal = 0; joystick.style.transform = `translateX(0px)`;
+            }
+        });
+        fireBtn.addEventListener('touchstart', e => { e.preventDefault(); keys['Space'] = true; });
+        fireBtn.addEventListener('touchend', e => { e.preventDefault(); keys['Space'] = false; });
+    }
+
+    function handleJoystick(clientX) {
+        const rect = moveZone.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        let delta = clientX - centerX;
+        const limit = rect.width / 2 - 25;
+        delta = Math.max(-limit, Math.min(limit, delta));
+        joystick.style.transform = `translateX(${delta}px)`;
+        joystickVal = delta / limit;
+    }
+
+    function spawnEnemy() {
+        if (isGameOver) return;
+        const config = LEVEL_CONFIG[currentLevel] || LEVEL_CONFIG[5];
+        enemies.push({
+            x: Math.random() * (canvas.width - 50),
+            y: -60,
+            w: 48,
+            h: 42,
+            speed: (140 + (currentLevel * 15)) * config.speedMult,
+            color: config.enemy
+        });
+        setTimeout(spawnEnemy, config.spawnRate);
+    }
+
+    function spawnItem() {
+        if (isGameOver) return;
+        const types = ['AMMO', 'UP', 'DOWN_STRAIGHT', 'DOWN_WAVY'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        
+        items.push({
+            x: Math.random() * (canvas.width - 40),
+            startX: 0,
+            y: -50,
+            w: 30,
+            h: 30,
+            type: type,
+            speed: 150 + Math.random() * 80,
+            angle: 0
+        });
+        items[items.length-1].startX = items[items.length-1].x;
+        
+        setTimeout(spawnItem, 3000 + Math.random() * 3000);
+    }
+
+    function drawXWing(x, y, w, h) {
+        if (player.invulnerable > 0 && Math.floor(Date.now() / 100) % 2 === 0) return;
+        ctx.save();
+        ctx.translate(x + w/2, y + h/2);
+        
+        // Krila (X oblika)
+        ctx.strokeStyle = '#e0e0e0';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-w/2, -h/3); ctx.lineTo(-w/6, 0);
+        ctx.moveTo(w/2, -h/3); ctx.lineTo(w/6, 0);
+        ctx.moveTo(-w/2, h/3); ctx.lineTo(-w/6, 0);
+        ctx.moveTo(w/2, h/3); ctx.lineTo(w/6, 0);
+        ctx.stroke();
+
+        // Laser topovi na konicah (vizualno vedno tam, a streljajo glede na weaponLevel)
+        ctx.fillStyle = LEVEL_CONFIG[currentLevel]?.laser || '#ff0000';
+        ctx.fillRect(-w/2 - 2, -h/3 - 8, 4, 8);
+        ctx.fillRect(w/2 - 2, -h/3 - 8, 4, 8);
+
+        // Trup ladje
+        ctx.fillStyle = '#f0f0f0';
+        ctx.beginPath(); 
+        ctx.moveTo(0, -h/2); 
+        ctx.lineTo(-w/8, h/2); 
+        ctx.lineTo(w/8, h/2); 
+        ctx.closePath(); 
+        ctx.fill();
+
+        // Kabina
+        ctx.fillStyle = '#00ccff';
+        ctx.beginPath(); ctx.arc(0, -h/6, w/10, 0, Math.PI*2); ctx.fill();
+
+        // Migajoč ogenj motorja
+        ctx.fillStyle = '#ffaa00';
+        if (Math.random() > 0.3) {
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#ff5500';
+            ctx.fillRect(-w/12, h/2, w/6, 5 + Math.random()*15);
+        }
+        
+        ctx.restore();
+    }
+
+    function drawTIEFighter(x, y, w, h, color) {
+        ctx.save();
+        ctx.translate(x + w/2, y + h/2);
+        
+        // Ogenj sovražnikovega motorja
+        ctx.fillStyle = color;
+        if (Math.random() > 0.3) {
+            ctx.shadowBlur = 15; ctx.shadowColor = color;
+            ctx.beginPath(); 
+            ctx.moveTo(-w/8, -h/4); 
+            ctx.lineTo(0, -h/4 - 15 - Math.random() * 10); 
+            ctx.lineTo(w/8, -h/4); 
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        // Stranski paneli
+        ctx.fillStyle = color;
+        ctx.fillRect(-w/2, -h/2, w/6, h);
+        ctx.fillRect(w/2 - w/6, -h/2, w/6, h);
+        
+        // Povezava panelov
+        ctx.strokeStyle = '#666'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-w/2 + w/6, 0); ctx.lineTo(w/2 - w/6, 0); ctx.stroke();
+        
+        // Osrednja kabina
+        ctx.fillStyle = '#222';
+        ctx.beginPath(); ctx.arc(0, 0, w/5, 0, Math.PI*2); ctx.fill();
+        
+        ctx.restore();
+    }
+
+    function drawItem(item) {
+        ctx.save();
+        ctx.translate(item.x + item.w/2, item.y + item.h/2);
+        let color = '#fff';
+        let label = '';
+        if (item.type === 'AMMO') { color = '#39FF14'; label = 'A'; }
+        else if (item.type === 'UP') { color = '#00FFFF'; label = 'U'; }
+        else { color = '#FF3131'; label = 'D'; }
+        ctx.shadowBlur = 15; ctx.shadowColor = color;
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(0, 0, item.w/2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 0, 0);
+        ctx.restore();
+    }
+
+    function shoot() {
+        if (ammo <= 0) return;
+        const lColor = LEVEL_CONFIG[currentLevel]?.laser || '#fff';
+        
+        // Implementacija različnih topov
+        if (player.weaponLevel === 1) {
+            // Sredinski top
+            bullets.push({ x: player.x + player.width/2 - 1.5, y: player.y, w: 3, h: 20, color: lColor });
+            ammo -= 1;
+        } 
+        else if (player.weaponLevel === 2) {
+            // Dva stranska topova
+            bullets.push({ x: player.x, y: player.y, w: 3, h: 20, color: lColor });
+            bullets.push({ x: player.x + player.width - 3, y: player.y, w: 3, h: 20, color: lColor });
+            ammo -= 2;
+        } 
+        else if (player.weaponLevel >= 3) {
+            // Sredinski + dva stranska topova
+            bullets.push({ x: player.x + player.width/2 - 1.5, y: player.y - 10, w: 3, h: 20, color: lColor });
+            bullets.push({ x: player.x, y: player.y + 10, w: 3, h: 20, color: lColor });
+            bullets.push({ x: player.x + player.width - 3, y: player.y + 10, w: 3, h: 20, color: lColor });
+            ammo -= 3;
+        }
+        
+        if (ammo < 0) ammo = 0;
+    }
+
+    function update(dt) {
+        if (isGameOver) return;
+        if (player.invulnerable > 0) player.invulnerable -= dt;
+
+        if (keys['ArrowLeft']) player.x -= player.speed * dt;
+        if (keys['ArrowRight']) player.x += player.speed * dt;
+        if (joystickActive) player.x += joystickVal * player.speed * dt;
+        player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+
+        player.lastShot += dt;
+        if (keys['Space'] && player.lastShot > player.fireRate) {
+            shoot();
+            player.lastShot = 0;
+        }
+
+        stars.forEach(s => { s.y += s.v; if(s.y > canvas.height) s.y = 0; });
+        bullets.forEach((b, i) => { b.y -= 750 * dt; if (b.y < -30) bullets.splice(i, 1); });
+        enemyBullets.forEach((eb, i) => { 
+            eb.y += 400 * dt; 
+            if (eb.y > canvas.height) enemyBullets.splice(i, 1);
+            if (player.invulnerable <= 0 && eb.x < player.x + player.width && eb.x + eb.w > player.x && eb.y < player.y + player.height && eb.y + eb.h > player.y) {
+                enemyBullets.splice(i, 1);
+                loseLife();
+            }
+        });
+
+        items.forEach((item, i) => {
+            item.y += item.speed * dt;
+            if (item.type === 'DOWN_WAVY') {
+                item.angle += 5 * dt;
+                item.x = item.startX + Math.sin(item.angle) * 50;
+            }
+            if (item.x < player.x + player.width && item.x + item.w > player.x && item.y < player.y + player.height && item.y + item.h > player.y) {
+                if (item.type === 'AMMO') {
+                    ammo += 50;
+                }
+                else if (item.type === 'UP') {
+                    // Povečamo število topov (max 3)
+                    player.weaponLevel = Math.min(3, player.weaponLevel + 1);
+                }
+                else { 
+                    // DOWN: Zmanjšamo število topov (min 1)
+                    player.weaponLevel = Math.max(1, player.weaponLevel - 1); 
+                    score = Math.max(0, score - 50); 
+                }
+                items.splice(i, 1);
+            }
+            else if (item.y > canvas.height) items.splice(i, 1);
+        });
+
+        const config = LEVEL_CONFIG[currentLevel] || LEVEL_CONFIG[5];
+        enemies.forEach((e, i) => {
+            e.y += e.speed * dt;
+            
+            if (Math.random() < config.fireRate) {
+                enemyBullets.push({ x: e.x + e.w/2, y: e.y + e.h, w: 4, h: 15, color: '#ff0000' });
+            }
+
+            if (player.invulnerable <= 0 && e.x < player.x + player.width && e.x + e.w > player.x && e.y < player.y + player.height && e.y + e.h > player.y) {
+                enemies.splice(i, 1); loseLife();
+            }
+            if (e.y > canvas.height) { 
+                enemies.splice(i, 1); 
+            }
+
+            bullets.forEach((b, bi) => {
+                if (b.x < e.x + e.w && b.x + b.w > e.x && b.y < e.y + e.h && b.y + b.h > e.y) {
+                    enemies.splice(i, 1); bullets.splice(bi, 1); score += 50;
+                    if (score > 0 && score % 2000 === 0 && currentLevel < 5) {
+                        currentLevel++; showLevelAnnounce(currentLevel);
+                    }
+                }
+            });
+        });
+
+        document.getElementById('score-display').innerText = `TOČKE: ${score}`;
+        document.getElementById('ammo-display').innerText = `MUNICIJA: ${Math.floor(ammo)}`;
+        document.getElementById('level-display').innerText = `STOPNJA: ${currentLevel}`;
+        document.getElementById('lives-display').innerText = '🚀'.repeat(Math.max(0, lives));
+        
+        if (ammo < 20) document.getElementById('ammo-display').style.color = '#FF3131';
+        else document.getElementById('ammo-display').style.color = '#39FF14';
+    }
+
+    function loseLife() {
+        lives--;
+        player.invulnerable = 2;
+        player.weaponLevel = 1; // Ob izgubi življenja se vrnemo na 1 top
+        if (lives <= 0) endGame();
+    }
+
+    function showLevelAnnounce(n) {
+        const el = document.getElementById('level-announce');
+        el.innerText = `STOPNJA ${n}`;
+        el.style.color = LEVEL_CONFIG[n]?.laser || '#fff';
+        el.style.opacity = 1;
+        setTimeout(() => el.style.opacity = 0, 2000);
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        stars.forEach(s => ctx.fillRect(s.x, s.y, s.s, s.s));
+        
+        bullets.forEach(b => {
+            ctx.fillStyle = b.color; ctx.shadowBlur = 12; ctx.shadowColor = b.color;
+            ctx.fillRect(b.x, b.y, b.w, b.h); ctx.shadowBlur = 0;
+        });
+        
+        enemyBullets.forEach(eb => {
+            ctx.fillStyle = '#ff0000'; ctx.shadowBlur = 15; ctx.shadowColor = '#ff0000';
+            ctx.fillRect(eb.x, eb.y, eb.w, eb.h); ctx.shadowBlur = 0;
+        });
+
+        items.forEach(drawItem);
+        enemies.forEach(e => drawTIEFighter(e.x, e.y, e.w, e.h, e.color));
+        drawXWing(player.x, player.y, player.width, player.height);
+    }
+
+    function gameLoop(time) {
+        const dt = (time - lastTime) / 1000;
+        if (dt < 0.1) { update(dt); draw(); }
+        lastTime = time;
+        if (!isGameOver) requestAnimationFrame(gameLoop);
+    }
+
+    function endGame() {
+        isGameOver = true;
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('game-over-screen').classList.remove('hidden');
+    }
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+        document.getElementById('start-screen').classList.add('hidden');
+        startGame();
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => { location.reload(); });
+
+    function startGame() {
+        resize();
+        score = 0; lives = 3; ammo = 200; currentLevel = 1; isGameOver = false;
+        enemies = []; bullets = []; enemyBullets = []; items = [];
+        player.weaponLevel = 1;
+        lastTime = performance.now();
+        spawnEnemy();
+        spawnItem();
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
